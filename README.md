@@ -40,6 +40,19 @@ Resume after an interruption using the same parameters:
 bash scripts/run_pipeline.sh --resume --chat
 ```
 
+To cap the main fine-tuning run at approximately 60 minutes:
+
+```bash
+bash scripts/run_pipeline.sh --run-dir runs/budget-60 \
+  --train-minutes 60 --skip-baseline --chat
+```
+
+This is a soft limit on the training loop: it stops after an optimizer update and
+saves a checkpoint. Downloads, setup, the smoke check, and downstream prediction/
+evaluation are extra. Checkpoint saving and an operation already in progress can
+extend past the limit. The summary records actual progress and whether the time
+budget ended training.
+
 All artifacts are under `runs/t4/`: `summary.json`, stage logs, base/trained
 predictions and metrics, the adapter, and generated local configurations. Training
 checkpoints are saved every 25 optimizer steps. Resume checks code, dependencies,

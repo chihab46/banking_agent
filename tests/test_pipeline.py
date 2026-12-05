@@ -26,10 +26,11 @@ class EmptyExtractor:
 
 class ControlledGpuRunner:
     """Use real data preparation/scoring, and substitute only compute-heavy stages."""
-    def __init__(self, fail_once=None, inference_error=None):
+    def __init__(self, fail_once=None, inference_error=None, training_report=None):
         self.names = []
         self.fail_once = fail_once
         self.inference_error = inference_error
+        self.training_report = training_report or {}
 
     def __call__(self, stage, environment, log):
         self.names.append(stage.name)
@@ -48,6 +49,7 @@ class ControlledGpuRunner:
             (args.output / "banking_agent.json").write_text(json.dumps({
                 "contract": CANONICAL_CONTRACT, "base_model": args.base_model,
                 "prompt_sha256": hashlib.sha256(CANONICAL_SYSTEM_PROMPT.encode()).hexdigest(),
+                "training": self.training_report,
             }))
         elif stage.kind == "predict":
             run_batch(EmptyExtractor(), read_conversations(pipeline.ROOT / "data/dev.jsonl"), stage.artifacts[0], signature={"test": True})
@@ -115,6 +117,15 @@ class PipelineTests(unittest.TestCase):
             args.epochs = 3
             with self.assertRaisesRegex(ValueError, "changed"):
                 pipeline.run_pipeline(args, runner=ControlledGpuRunner())
+
+    def test_budget_stopped_adapter_is_evaluated_and_reported(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            args = self.args(directory, "--skip-smoke", "--skip-baseline", "--train-minutes", "60")
+            report = {"stop_reason": "time_budget", "completed_steps": 50,
+                      "time_budget": {"minutes": 60, "reached": True}}
+            summary = pipeline.run_pipeline(args, runner=ControlledGpuRunner(training_report=report))
+            self.assertEqual(summary["training"], report)
+            self.assertEqual(summary["trained"]["n"], 250)
 
     def test_malformed_model_output_is_scored_as_failure_without_hiding_it(self):
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):

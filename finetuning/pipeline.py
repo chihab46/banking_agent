@@ -37,6 +37,7 @@ def parser():
     result.add_argument("--run-dir", type=Path, default=Path("runs/t4"))
     result.add_argument("--base-model", default=DEFAULT_MODEL)
     result.add_argument("--epochs", type=float, default=2)
+    result.add_argument("--train-minutes", type=float, help="Soft limit for the main fine-tuning invocation; setup, smoke and evaluation are extra")
     result.add_argument("--max-length", type=int, default=2048)
     result.add_argument("--gradient-accumulation", type=int, default=16)
     result.add_argument("--learning-rate", type=float, default=2e-4)
@@ -60,13 +61,15 @@ def settings(args) -> dict:
             or not math.isfinite(args.learning_rate) or args.learning_rate <= 0
             or not 1 <= args.max_new_tokens <= 8192):
         raise ValueError("Invalid pipeline parameters")
+    if args.train_minutes is not None and (not math.isfinite(args.train_minutes) or args.train_minutes <= 0):
+        raise ValueError("train-minutes must be a finite positive number")
     run = args.run_dir.resolve()
     if run == ROOT or any(run == ROOT / name or ROOT / name in run.parents for name in (
             ".git", "data", "banking_agent", "finetuning", "tests", "scripts", ".venv")):
         raise ValueError("Use a separate run directory, outside source/data directories")
     return {key: getattr(args, key) for key in (
         "base_model", "epochs", "max_length", "gradient_accumulation", "learning_rate", "rank",
-        "save_steps", "smoke_steps", "max_new_tokens", "seed", "skip_smoke", "skip_baseline")}
+        "save_steps", "smoke_steps", "max_new_tokens", "seed", "skip_smoke", "skip_baseline", "train_minutes")}
 
 
 def fingerprint(config: dict) -> str:
@@ -117,8 +120,11 @@ def plan(args) -> list[Stage]:
             Stage("baseline_score", [sys.executable, "-u", str(ROOT / "data/evaluate.py"), "--gold", str(ROOT / "data/dev.jsonl"),
                   "--pred", str(base_predictions), "--json", str(run / "evaluation/base.metrics.json")], "metrics", (run / "evaluation/base.metrics.json",)),
         ])
+    train_command = python + ["finetuning.train", *common, "--output", str(trained), "--save-steps", str(args.save_steps)]
+    if args.train_minutes is not None:
+        train_command.extend(["--train-minutes", str(args.train_minutes)])
     stages.extend([
-        Stage("train", python + ["finetuning.train", *common, "--output", str(trained), "--save-steps", str(args.save_steps)], "train", (trained / "banking_agent.json",)),
+        Stage("train", train_command, "train", (trained / "banking_agent.json",)),
         Stage("trained_predict", python + ["banking_agent", "--env-file", str(run / ".env.trained"), "predict",
               "--input", str(ROOT / "data/dev.jsonl"), "--output", str(trained_predictions), "--workers", "1"], "predict", (trained_predictions,)),
         Stage("trained_score", [sys.executable, "-u", str(ROOT / "data/evaluate.py"), "--gold", str(ROOT / "data/dev.jsonl"),
@@ -279,8 +285,9 @@ def run_pipeline(args, *, runner=subprocess_stage) -> dict:
                 raise
             _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         metrics = json.loads((run / "evaluation/trained.metrics.json").read_text())
+        training_metadata = json.loads((run / "adapters/trained/banking_agent.json").read_text())
         summary = {"model": args.base_model, "adapter": str(run / "adapters/trained"),
-                   "trained": metrics, "chat_command": shlex.join([
+                   "trained": metrics, "training": training_metadata.get("training", {}), "chat_command": shlex.join([
                        sys.executable, "-m", "banking_agent", "--env-file", str(run / ".env.trained"), "chat", "--level", "3"])}
         if not args.skip_baseline:
             baseline = json.loads((run / "evaluation/base.metrics.json").read_text())

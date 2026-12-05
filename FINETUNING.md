@@ -78,6 +78,43 @@ directory is `runs/t4`; use `--run-dir runs/experiment-2` for another experiment
 `--skip-baseline` and `--skip-smoke` omit their respective stages if intentionally
 not needed. Keep the same options when resuming.
 
+## Limit fine-tuning time
+
+For approximately one hour of main fine-tuning, with the baseline comparison omitted:
+
+```bash
+bash scripts/run_pipeline.sh --run-dir runs/budget-60 \
+  --train-minutes 60 --skip-baseline --chat
+```
+
+`--train-minutes` accepts any finite positive number, including fractions. The timer
+starts when the main trainer begins its loop, after model loading and tokenization.
+It includes periodic validation/checkpoint time inside that loop. Installation,
+downloads, the separate smoke training check, and downstream development predictions
+and scoring are outside the budget. Epoch/step limits can finish training earlier.
+
+This is a cooperative soft limit, not a hard process timeout: a running optimizer
+step or validation operation finishes before the trainer stops. At the next completed
+optimizer update, it saves a resumable checkpoint and skips starting another validation
+sweep. Previously evaluated checkpoints remain eligible for best-model selection;
+if none were evaluated, the current adapter is saved. Final saving can add time.
+
+The adapter is usable even when fewer than the configured epochs were completed.
+`banking_agent.json` and `summary.json` record completed steps/epochs, elapsed time,
+and `stop_reason: time_budget`. The pipeline proceeds to evaluate this adapter rather
+than reporting the configured epoch count as completed.
+
+The allowance applies to each training invocation. Resuming an interrupted invocation
+starts a fresh allowance with the same configured limit. A run that already stopped
+successfully at its budget has a completed adapter; pipeline `--resume` reuses it.
+Changing the limit or continuing a completed experiment requires a new run directory.
+
+For standalone training, the same option is available:
+
+```bash
+python -m finetuning.train --output models/budget-adapter --train-minutes 60
+```
+
 ## Saved outputs and recovery
 
 | Path under `runs/t4/` | Content |

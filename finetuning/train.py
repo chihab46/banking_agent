@@ -15,6 +15,7 @@ from banking_agent.prompts import CANONICAL_CONTRACT, CANONICAL_SYSTEM_PROMPT, b
 from banking_agent.batch import _atomic_write
 from . import DEFAULT_MODEL
 from .prepare import file_hash
+from .time_budget import TrainingTimeBudget, make_budget_callback
 
 
 def read_prepared(directory: Path) -> tuple[list[dict], list[dict], dict]:
@@ -59,6 +60,7 @@ def arguments(argv: list[str] | None = None):
     parser.add_argument("--save-steps", type=int, default=25, help="Save and evaluate every N optimizer steps")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max-steps", type=int, default=-1, help="Set a small positive value for a GPU smoke run")
+    parser.add_argument("--train-minutes", type=float, help="Soft time limit for this training invocation; stop after an optimizer step and save")
     parser.add_argument("--train-limit", type=int)
     parser.add_argument("--validation-limit", type=int)
     parser.add_argument("--resume-from-checkpoint", type=Path)
@@ -73,6 +75,8 @@ def arguments(argv: list[str] | None = None):
         parser.error("Invalid training hyperparameters")
     if any(n is not None and n < 1 for n in (args.train_limit, args.validation_limit)):
         parser.error("Dataset limits must be positive")
+    if args.train_minutes is not None and (not math.isfinite(args.train_minutes) or args.train_minutes <= 0):
+        parser.error("train-minutes must be a finite positive number")
     return args
 
 
@@ -100,7 +104,7 @@ def training_identity(args, manifest: dict) -> dict:
             "prompt_sha256": manifest["prompt_sha256"],
             "parameters": {key: getattr(args, key) for key in (
                 "epochs", "max_length", "gradient_accumulation", "learning_rate", "rank", "seed",
-                "max_steps", "train_limit", "validation_limit", "save_steps")}}
+                "max_steps", "train_limit", "validation_limit", "save_steps", "train_minutes")}}
 
 
 def validate_training_output(args, identity: dict) -> None:
@@ -156,7 +160,7 @@ def train(args) -> dict:
     try:
         from datasets import Dataset
         from peft import LoraConfig, prepare_model_for_kbit_training
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, set_seed
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, TrainerCallback, set_seed
         from trl import SFTConfig, SFTTrainer
     except ImportError:
         raise RuntimeError("The training stack is incomplete; install requirements-finetune.txt") from None
@@ -196,7 +200,9 @@ def train(args) -> dict:
         logging_steps=5, report_to="none", push_to_hub=False,
         eos_token=tokenizer.eos_token, seed=args.seed, data_seed=args.seed,
     )
-    trainer = SFTTrainer(model=model, args=config, peft_config=lora,
+    budget = TrainingTimeBudget(args.train_minutes) if args.train_minutes is not None else None
+    callbacks = [make_budget_callback(TrainerCallback, budget)] if budget else []
+    trainer = SFTTrainer(model=model, args=config, peft_config=lora, callbacks=callbacks,
                          train_dataset=Dataset.from_list(train_rows),
                          eval_dataset=Dataset.from_list(validation_rows), processing_class=tokenizer)
     result = trainer.train(resume_from_checkpoint=str(args.resume_from_checkpoint) if args.resume_from_checkpoint else None)
@@ -207,7 +213,10 @@ def train(args) -> dict:
         "prompt_sha256": manifest["prompt_sha256"], "source_sha256": manifest["source_sha256"],
         "training_counts": {"train": len(train_rows), "validation": len(validation_rows)},
         "training": {"epochs": args.epochs, "max_steps": args.max_steps, "rank": args.rank,
-                     "learning_rate": args.learning_rate, "seed": args.seed, "max_length": args.max_length},
+                     "learning_rate": args.learning_rate, "seed": args.seed, "max_length": args.max_length,
+                     "completed_steps": trainer.state.global_step, "completed_epochs": trainer.state.epoch,
+                     "stop_reason": "time_budget" if budget and budget.reached else "training_complete",
+                     "time_budget": budget.report() if budget else None},
     }
     trainer.save_metrics("train", result.metrics)
     trainer.save_state()
