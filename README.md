@@ -23,8 +23,9 @@ bash scripts/run_web.sh --env-file runs/budget-60/.env.trained
 
 Use your actual run directory (`runs/t4` by default). The launcher uses the
 existing Python environment, installs web dependencies, and builds the React
-interface with Node.js 22.12+ or 24+. Open http://localhost:8000 through an SSH
-tunnel to the VM. It starts the saved agent directly; no retraining or batch
+interface. On Linux it automatically downloads a project-local Node.js 22 runtime
+if a compatible Node/npm installation is missing. Open http://localhost:8000
+through an SSH tunnel to the VM. It starts the saved agent directly; no retraining or batch
 evaluation is required.
 
 The interface includes multilingual chat, three verified synthetic customer

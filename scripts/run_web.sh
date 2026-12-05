@@ -40,11 +40,8 @@ PY
 )"
 stamp="frontend/dist/.source-hash"
 if [[ ! -f frontend/dist/index.html || ! -f "$stamp" || "$(cat "$stamp")" != "$source_hash" ]]; then
-  if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
-    echo "Install Node.js 22.12+ (with npm), then rerun this command. See WEB_DEMO.md." >&2
-    exit 1
-  fi
-  node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (!(major === 20 && minor >= 19 || major === 22 && minor >= 12 || major >= 24)) { console.error("Use Node.js 22.12+ or 24+ to build the demo."); process.exit(1); }'
+  node_bin="$("$python_bin" -B -m web_demo.node_runtime)"
+  export PATH="$node_bin:$PATH"
   npm --prefix frontend ci --no-audit --no-fund
   npm --prefix frontend run build
   printf '%s\n' "$source_hash" > "$stamp"

@@ -7,10 +7,15 @@ prediction and evaluation are not prerequisites.
 
 ## Run on the GPU VM
 
-Use the repository checkout containing these changes. Install Node.js 22.12+ or
-24+ with npm once if it is not already available. The [Node.js download page](https://nodejs.org/en/download)
-offers Linux installation instructions. Python uses the existing `.venv`; the
-launcher installs only the small web dependency set and builds the interface.
+Use the repository checkout containing these changes. Python uses the existing
+`.venv`; the launcher installs the small web dependency set and builds the
+interface. On Linux x64/arm64, a missing or incompatible Node/npm installation
+is handled automatically: the launcher downloads an official Node.js 22 archive,
+checks its SHA-256 checksum, and extracts it under the ignored `cache/node/`
+directory. It requires no `sudo` and changes no system installation or shell
+profile. A compatible existing Node/npm installation is reused. Other operating
+systems need Node.js 22.12+ or 24+ with npm installed manually using the
+[Node.js download page](https://nodejs.org/en/download).
 
 Stop any running terminal chat or prediction process first if you want the T4's
 memory and compute available for the web agent. The launcher does not stop other
