@@ -1,0 +1,3 @@
+# Optional demo server; separate from the GPU training environment.
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

@@ -278,6 +278,13 @@ The generated predictions remain compatible with the original hackathon scorer.
 
 ## Level 2 and Level 3 live demo
 
+For the browser interface with chat, incident fields and bank actions, use
+`bash scripts/run_web.sh --env-file runs/t4/.env.trained`. You can start it once
+the training adapter is saved without waiting for development predictions.
+See [WEB_DEMO.md](WEB_DEMO.md) for Node.js prerequisites, SSH forwarding and the
+three ready-to-send demo scenarios. Stop other inference processes before
+starting the web model if GPU memory is needed.
+
 After completing the pipeline, start a fresh Level 3 demo:
 
 ```bash

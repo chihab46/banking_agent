@@ -13,6 +13,25 @@ For the self-hosted fine-tuning strategy on the Google Cloud T4 VM, follow
 and inference with the saved adapter. The API instructions below are an optional
 alternative.
 
+## Hackathon web interface
+
+After fine-tuning has saved your adapter, launch the browser demo:
+
+```bash
+bash scripts/run_web.sh --env-file runs/budget-60/.env.trained
+```
+
+Use your actual run directory (`runs/t4` by default). The launcher uses the
+existing Python environment, installs web dependencies, and builds the React
+interface with Node.js 22.12+ or 24+. Open http://localhost:8000 through an SSH
+tunnel to the VM. It starts the saved agent directly; no retraining or batch
+evaluation is required.
+
+The interface includes multilingual chat, three verified synthetic customer
+scenarios, extracted incident details, identity status, and the actual simulated
+bank action timeline. See [WEB_DEMO.md](WEB_DEMO.md) for setup, port forwarding,
+presentation examples, and session recovery.
+
 ## Quick start on the T4 VM
 
 After pushing these changes to GitHub:

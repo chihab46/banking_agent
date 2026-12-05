@@ -21,3 +21,4 @@ data/actions_log.jsonl
 *.log
 runs/
 sessions/
+node_modules/

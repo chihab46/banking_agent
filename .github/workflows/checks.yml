@@ -28,3 +28,27 @@ jobs:
         run: bash -n scripts/setup_t4.sh scripts/run_pipeline.sh
       - name: Preview the complete VM workflow
         run: bash scripts/run_pipeline.sh --dry-run
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install web test dependencies
+        run: python -m pip install -r requirements-web.txt httpx
+      - name: Build browser interface
+        run: |
+          node --version
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+      - name: Verify sessions and bank action integration
+        run: python -B -m unittest tests.test_web -v
+      - name: Validate demo launcher
+        run: bash -n scripts/run_web.sh
