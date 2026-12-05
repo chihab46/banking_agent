@@ -9,7 +9,7 @@ import unittest
 
 from banking_agent.model import ModelError
 from tests.test_conversation import FakeBank, ScriptedExtractor, fields
-from web_demo.server import COOKIE, SCENARIOS, create_app
+from web_demo.server import COOKIE, SCENARIOS, create_app, public_origin
 
 WEB_AVAILABLE = all(importlib.util.find_spec(name) is not None for name in ("fastapi", "httpx"))
 if WEB_AVAILABLE:
@@ -167,6 +167,33 @@ class WebTests(unittest.TestCase):
             for key in ("full_name", "phone"):
                 self.assertIn(customer[key], scenario["text"])
             self.assertIn(customer["cards"][0]["last4"], scenario["text"])
+
+    def test_cloud_shell_origin_works_through_http_backend_with_secure_cookie(self):
+        origin = "https://8000-example.cloudshell.dev"
+        app = create_app(ScriptedExtractor([fields()]), bank=self.bank, today="2026-12-05",
+                         frontend=self.frontend, public_url=origin + "/")
+        # Simulate TLS termination at Cloud Shell and an HTTP connection to the
+        # backend over SSH. Keep a HTTPS browser cookie jar to test Secure cookies.
+        @app.middleware("http")
+        async def http_backend(request, call_next):
+            request.scope["scheme"] = "http"
+            return await call_next(request)
+        client = self.contexts.enter_context(TestClient(app, base_url=origin, headers={"Origin": origin}))
+        response = self.start(client)
+        self.assertIn("Secure", response.headers["set-cookie"])
+        self.assertEqual(client.post("/api/messages", json={"request_id": "proxied", "text": "Carte perdue"}).status_code, 202)
+        state = self.wait_for_reply(client)
+        self.assertEqual(state["result"]["verification"], "verified")
+        self.assertEqual(state["result"]["ticket_id"], "INC-00001")
+        self.assertEqual(client.post("/api/session", json={}, headers={"Origin": "https://another.cloudshell.dev"}).status_code, 403)
+
+    def test_public_url_requires_one_explicit_origin(self):
+        self.assertIsNone(public_origin(None))
+        self.assertEqual(public_origin("https://EXAMPLE.com:443/"), "https://example.com")
+        self.assertEqual(public_origin("http://localhost:8000"), "http://localhost:8000")
+        for value in ("*", "https://host/path", "https://host/?authuser=0", "https://user:password@host", "ftp://host", "https://host#fragment"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                public_origin(value)
 
 
 if __name__ == "__main__":

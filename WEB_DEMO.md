@@ -70,6 +70,57 @@ Keep the SSH session open during the presentation. No inbound firewall rule or
 public URL is needed. Use `--host 0.0.0.0` only if you intentionally want to serve
 the demo on the VM's network interfaces. This hackathon server has no user login.
 
+## Open it through Google Cloud Shell Web Preview
+
+Cloud Shell Web Preview reaches a port on the **Cloud Shell machine**. Your GPU
+VM is a separate machine, even when its SSH terminal is shown inside Cloud Shell.
+If the agent runs on `hack-ds-04`, bridge the two with SSH forwarding.
+
+1. In a fresh **Cloud Shell terminal** (not inside the GPU VM's SSH session),
+   print the preview origin:
+
+   ```bash
+   echo "https://8000-$WEB_HOST"
+   ```
+
+2. On the **GPU VM**, stop the old web server with Ctrl+C, pull the current code,
+   and restart with that origin. Replace `PREVIEW_ORIGIN` with the value printed
+   above, without a path or `?authuser=0`:
+
+   ```bash
+   cd /workspace/banking_agent
+   git pull --ff-only
+   bash scripts/run_web.sh --env-file runs/budget-60/.env.trained \
+     --public-url PREVIEW_ORIGIN
+   ```
+
+   Keep this terminal open. Wait for `Uvicorn running on http://127.0.0.1:8000`.
+   The explicit public origin lets chat requests and Secure session cookies work
+   when the preview terminates HTTPS and the SSH tunnel reaches an HTTP backend.
+
+3. In the **Cloud Shell terminal**, forward its port 8000 to the GPU VM:
+
+   ```bash
+   gcloud compute ssh hack-ds-04 --zone YOUR_VM_ZONE -- \
+     -4 -N -L 8000:127.0.0.1:8000 -o ExitOnForwardFailure=yes
+   ```
+
+   Use the VM's actual instance name and zone, plus `--project YOUR_PROJECT_ID`
+   before `--` if it differs from Cloud Shell's selected project. This command
+   stays running; keep that terminal open too.
+
+4. In Cloud Shell, select **Web Preview → Change port → 8000**, then open it.
+
+For connection diagnostics, `curl -I http://127.0.0.1:8000` should return a HTTP
+response on the GPU VM. Run the same command in a second plain Cloud Shell
+terminal after opening the tunnel. `HTTP/1.1 200 OK` in both places confirms that
+the port is reachable. A successful GPU-side response and a Cloud Shell
+connection refusal indicate a missing or failed tunnel. A screenshot saying
+“Unable to forward your request to a backend” does not indicate a model failure.
+
+Google documents [Cloud Shell Web Preview](https://docs.cloud.google.com/shell/docs/using-web-preview)
+and [SSH port forwarding from Cloud Shell](https://docs.cloud.google.com/solutions/connecting-securely).
+
 ## Present the demo
 
 1. Select **Lost card**, **Stolen card**, or **ATM retained card**. The scenario

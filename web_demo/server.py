@@ -15,6 +15,7 @@ from pathlib import Path
 import secrets
 import threading
 import time
+from urllib.parse import urlsplit
 
 from banking_agent.config import Settings, load_env
 from banking_agent.conversation import Conversation, simulated_bank
@@ -43,6 +44,20 @@ SCENARIOS = [
 
 def timestamp() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def public_origin(value: str | None) -> str | None:
+    if value is None:
+        return None
+    parsed = urlsplit(value)
+    if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+        raise ValueError("public-url must be an HTTP(S) origin without credentials, path, query or fragment")
+    host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+    port = parsed.port
+    if port is not None and port != {"http": 80, "https": 443}[parsed.scheme]:
+        host += f":{port}"
+    return f"{parsed.scheme}://{host}"
 
 
 @dataclass
@@ -149,7 +164,7 @@ class DemoService:
 
 
 def create_app(extractor, *, bank=None, today: str | None = None,
-               frontend: Path = FRONTEND, model_info: dict | None = None):
+               frontend: Path = FRONTEND, model_info: dict | None = None, public_url: str | None = None):
     # Imports stay optional: the CLI, extraction and training need no web stack.
     from fastapi import FastAPI, HTTPException, Request
     from fastapi.responses import JSONResponse
@@ -157,6 +172,7 @@ def create_app(extractor, *, bank=None, today: str | None = None,
 
     today = today or dt.date.today().isoformat()
     validate_input(["web demo"], today)
+    browser_origin = public_origin(public_url)
     service = DemoService(extractor, bank if bank is not None else simulated_bank(), today)
 
     @asynccontextmanager
@@ -172,7 +188,7 @@ def create_app(extractor, *, bank=None, today: str | None = None,
         # Browser mutations must originate from this app, including when tunneled.
         if request.method == "POST":
             origin = request.headers.get("origin")
-            expected = str(request.base_url).rstrip("/")
+            expected = browser_origin or str(request.base_url).rstrip("/")
             if origin != expected:
                 return JSONResponse({"detail": "Open the demo page on this server before sending a message."}, status_code=403)
         response = await call_next(request)
@@ -206,7 +222,7 @@ def create_app(extractor, *, bank=None, today: str | None = None,
         with service.lock:
             response = JSONResponse(session.snapshot())
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict", max_age=SESSION_TTL,
-                            secure=request.url.scheme == "https")
+                            secure=(browser_origin or str(request.base_url)).startswith("https://"))
         return response
 
     async def snapshot(request):
@@ -261,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--today", default=dt.date.today().isoformat())
+    parser.add_argument("--public-url", help="Browser origin for an HTTPS proxy, such as Cloud Shell Web Preview")
     args = parser.parse_args(argv)
     try:
         import uvicorn
@@ -271,8 +288,11 @@ def main(argv: list[str] | None = None) -> int:
         model = LocalModel(settings) if settings.provider == "local" else ChatModel(settings)
         extractor = Extractor(model, mode=settings.extraction_mode)
         label = "Fine-tuned model" if settings.adapter_path else "Local model" if settings.provider == "local" else "Hosted model"
-        app = create_app(extractor, today=args.today, model_info={"name": settings.model, "label": label, "provider": settings.provider})
+        app = create_app(extractor, today=args.today, public_url=args.public_url,
+                         model_info={"name": settings.model, "label": label, "provider": settings.provider})
         print(f"Darija Bank demo: http://{args.host}:{args.port} — simulated bank, model loads on the first message", flush=True)
+        if args.public_url:
+            print(f"Browser URL: {public_origin(args.public_url)}", flush=True)
         uvicorn.run(app, host=args.host, port=args.port, workers=1, proxy_headers=False)
         return 0
     except ImportError:
