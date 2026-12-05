@@ -15,7 +15,10 @@ import json
 import os
 import re
 
-from banking_schema import FIELDS, normalize_field, required_fields, validate_fields
+try:
+    from .banking_schema import FIELDS, normalize_field, required_fields, validate_fields
+except ImportError:  # Keep the supplied script usable directly from data/.
+    from banking_schema import FIELDS, normalize_field, required_fields, validate_fields
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _DB_PATH = os.path.join(_HERE, "bank_customers.json")

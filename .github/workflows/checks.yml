@@ -1,0 +1,30 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit and integration checks
+        run: python -m unittest discover -v
+      - name: Validate training preparation
+        run: python -m finetuning.prepare --output "$RUNNER_TEMP/banking-training-data"
+      - name: Validate training configuration without a GPU
+        run: python -m finetuning.train --data "$RUNNER_TEMP/banking-training-data" --dry-run
+      - name: Validate VM bootstrap syntax
+        run: bash -n scripts/setup_t4.sh scripts/run_pipeline.sh
+      - name: Preview the complete VM workflow
+        run: bash scripts/run_pipeline.sh --dry-run

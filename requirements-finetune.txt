@@ -1,0 +1,8 @@
+# Optional GPU VM stack. Keep TRL's API aligned with the training script.
+torch==2.8.0
+transformers>=4.56.1,<4.58
+trl==0.24.0
+peft>=0.17,<0.18
+accelerate>=1.4,<2
+datasets>=3,<5
+bitsandbytes>=0.46,<0.49

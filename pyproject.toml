@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "darija-banking-agent"
+version = "0.1.0"
+description = "Structured extraction of Moroccan banking incident declarations"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+banking-agent = "banking_agent.cli:main"
+
+[tool.setuptools]
+packages = ["banking_agent", "data", "finetuning"]
