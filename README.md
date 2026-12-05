@@ -15,6 +15,20 @@ alternative.
 
 ## Hackathon web interface
 
+A Python-only **Streamlit alternative** is available:
+
+```bash
+# On the GPU VM, use your saved adapter:
+bash scripts/run_streamlit.sh --env-file runs/budget-60/.env.trained
+
+# In plain Cloud Shell, preview the UI without VM access or a GPU:
+bash scripts/run_streamlit.sh --preview --cloud-shell
+```
+
+Preview mode clearly labels its three scripted examples and disables free-form
+chat. Live mode uses the actual model and still needs authorized browser access
+to its host. See [STREAMLIT_DEMO.md](STREAMLIT_DEMO.md) for complete instructions.
+
 After fine-tuning has saved your adapter, launch the browser demo:
 
 ```bash

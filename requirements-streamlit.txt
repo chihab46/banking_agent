@@ -1,0 +1,2 @@
+# UI only. Real local inference uses the existing GPU environment separately.
+streamlit>=1.47,<2

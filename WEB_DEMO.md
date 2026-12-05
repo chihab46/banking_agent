@@ -1,5 +1,9 @@
 # Hackathon web demo
 
+For the Python-only Streamlit UI and a labeled offline preview that runs directly
+in Cloud Shell, see [STREAMLIT_DEMO.md](STREAMLIT_DEMO.md). Switching UI frameworks
+does not change the permissions needed to reach the GPU VM.
+
 The web interface uses the saved model and the same Level 3 conversation, identity
 checks, card protection, tickets and handoff rules as the terminal agent. You can
 start it as soon as the main training adapter has been saved; development-set
